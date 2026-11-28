@@ -7,6 +7,7 @@ import { KesafimImportModal, normalizeReportName } from "@/components/kesafim-im
 import { HorimPlanning } from "@/components/horim-planning";
 import { useCanWrite, useOrganization } from "@/hooks/use-organization";
 import { useExpenses, type Expense } from "@/hooks/use-expenses";
+import { useIncome } from "@/hooks/use-income";
 import { useOrgBudgetSources } from "@/hooks/use-budget-sources";
 import { supabase } from "@/integrations/supabase/client";
 import { getActiveYearId } from "@/lib/active-year";
@@ -1599,6 +1600,8 @@ export default function HorimPage() {
   // Basis: "year" = the school year's collection percentage (school_years.collection_percentage),
   // "full" = 100%. The year's pct is the wired default — no more hardcoded 85.
   const { data: yearPct = 85 } = useCollectionPct();
+  // 2.10.0: הכנסות שנרשמו ישירות ממקור הורים (יתרת פתיחה וכדומה)
+  const { data: horimIncomeRows } = useIncome("horim");
   const [basisMode, setBasisMode] = useState<"year" | "full">("year");
   // Forecast mode: a temporary what-if view. null = off. NEVER persisted —
   // resets on refresh; only the explicit "קבע" button writes the setting.
@@ -1755,6 +1758,15 @@ export default function HorimPage() {
   // "נשאר בקופה" is the hero's star: state colour (green positive · amber negative · grey zero),
   // tuned to read on the dark wine hero.
   const cashColor = grandCash < 0 ? "#F2A0B4" : "#8FE3C0";
+
+  // 2.10.0: יתרה משנה קודמת והכנסות הורים שנרשמו מחוץ לגבייה (מקור horim בטבלת ההכנסות).
+  // אי אפשר לחלק אותן בין שכבות - מוצגות כשורה נפרדת בהירו בלבד.
+  const extraParentIncome = (horimIncomeRows ?? []).reduce((sm, r) => sm + r.amount, 0);
+  const carryOnly = (horimIncomeRows ?? []).every((r) => {
+    const cat = r.budget_categories?.name ?? "";
+    return cat.includes("יתר") || cat.includes("משנה קודמת") || cat.includes("פתיחה");
+  });
+  const extraLabel = carryOnly ? "יתרה משנה קודמת" : "יתרה משנה קודמת והכנסות נוספות";
 
   // 2.10.0: סיכום לפי סעיף - כל השכבות יחד. תצוגה בלבד, אותם נתונים של השורות.
   const SUMMARY_GRID = "1.7fr 1fr 1fr 1fr 1fr 0.6fr";
@@ -2099,6 +2111,12 @@ export default function HorimPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                 <span style={{ fontSize: "12px", color: "rgba(242,239,232,0.5)", letterSpacing: "0.02em" }}>נשאר בקופה</span>
                 <div className="num" style={{ fontSize: isMobile ? "28px" : "34px", fontWeight: "400", color: cashColor, lineHeight: 1.05, letterSpacing: "-0.02em" }}>{fmt(showCash)}</div>
+                {extraParentIncome > 0 && (
+                  <div className="num" style={{ fontSize: "11.5px", color: "rgba(242,239,232,0.5)", marginTop: "3px" }}>
+                    + {extraLabel} {fmt(extraParentIncome)}
+                    <span style={{ marginInlineStart: "6px", color: "rgba(242,239,232,0.7)" }}>סה״כ בקופה <b style={{ fontWeight: 500, color: "#8FE3C0" }}>{fmt(grandCash + extraParentIncome)}</b></span>
+                  </div>
+                )}
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                 <span style={{ fontSize: "12px", color: "rgba(242,239,232,0.5)", letterSpacing: "0.02em" }}>יצא</span>
