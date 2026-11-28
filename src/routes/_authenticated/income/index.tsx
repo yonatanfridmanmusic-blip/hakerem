@@ -6,6 +6,7 @@ import { DateInput } from "@/components/ui/date-input";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { CategorySearchSelect } from "@/components/ui/category-search-select";
 import { useCountUp } from "@/hooks/use-count-up";
+import { useMunicipalRefunds, useAddMunicipalRefund, useMarkMunicipalRefundReceived, useDeleteMunicipalRefund, type MunicipalRefund } from "@/hooks/use-municipal-refunds";
 import { toast } from "sonner";
 import {
   useIncome,
@@ -827,6 +828,123 @@ function GroupDeleteConfirm({ group, onClose }: { group: { groupId: string; legs
   );
 }
 
+// 2.10.0: מעקב צפי החזרים מהעירייה - כרטיס מתקפל מעל רשימת ההכנסות.
+function MunicipalRefundsCard({ canWrite }: { canWrite: boolean }) {
+  const { data: refunds = [] } = useMunicipalRefunds();
+  const addRefund = useAddMunicipalRefund();
+  const markReceived = useMarkMunicipalRefundReceived();
+  const deleteRefund = useDeleteMunicipalRefund();
+  const [open, setOpen] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [desc, setDesc] = useState("");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(today());
+  const [confirmReceive, setConfirmReceive] = useState<MunicipalRefund | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<MunicipalRefund | null>(null);
+
+  const pending = refunds.filter((r) => r.status === "pending");
+  const received = refunds.filter((r) => r.status === "received");
+  const pendingTotal = pending.reduce((s, r) => s + r.amount, 0);
+
+  const submit = () => {
+    const amt = Number(amount);
+    if (!desc.trim() || !amt || amt <= 0) return;
+    addRefund.mutate(
+      { description: desc.trim(), amount: amt, submitted_date: date },
+      { onSuccess: () => { setDesc(""); setAmount(""); setDate(today()); setShowForm(false); } },
+    );
+  };
+
+  return (
+    <div style={{ background: "#fff", borderRadius: "16px", border: "1px solid #EAE5DE", overflow: "hidden" }}>
+      <button onClick={() => setOpen((v) => !v)} style={{
+        width: "100%", display: "flex", alignItems: "center", gap: "10px", padding: "14px 18px",
+        background: "none", border: "none", cursor: "pointer", fontFamily: "var(--font-sans)", textAlign: "right",
+      }}>
+        <span style={{ fontSize: "14px", fontWeight: 500, color: "#1A1A1A" }}>החזרים מהעירייה</span>
+        {pendingTotal > 0 ? (
+          <span className="num" style={{ fontSize: "12.5px", color: "#997404", background: "rgba(153,116,4,0.09)", padding: "3px 10px", borderRadius: "99px", fontWeight: 500 }}>
+            ממתין: {fmt(pendingTotal)}
+          </span>
+        ) : (
+          <span style={{ fontSize: "12px", color: "#AAA099" }}>רישום בקשות החזר שהוגשו לעירייה ומעקב עד שהכסף נכנס</span>
+        )}
+        <ChevronDown size={15} style={{ marginRight: "auto", color: "#AAA099", transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
+      </button>
+      {open && (
+        <div style={{ borderTop: "1px solid #EAE5DE", padding: "14px 18px", display: "flex", flexDirection: "column", gap: "10px" }}>
+          {pending.length === 0 && received.length === 0 && (
+            <div style={{ fontSize: "13px", color: "#AAA099" }}>אין עדיין בקשות החזר. הגשתם בקשה לעירייה? רשמו אותה כאן ותדעו בדיוק כמה כסף עוד בדרך.</div>
+          )}
+          {pending.map((r) => (
+            <div key={r.id} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", background: "#FBFAF7", borderRadius: "10px", flexWrap: "wrap" }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: "13.5px", fontWeight: 500, color: "#1A1A1A" }}>{r.description}</div>
+                <div style={{ fontSize: "11.5px", color: "#AAA099", marginTop: "2px" }}>הוגש ב-{new Date(r.submitted_date).toLocaleDateString("he-IL")}</div>
+              </div>
+              <span className="num" style={{ fontSize: "14px", fontWeight: 600, color: "#997404" }}>{fmt(r.amount)}</span>
+              {canWrite && (
+                <div style={{ display: "flex", gap: "6px" }}>
+                  <button onClick={() => setConfirmReceive(r)} style={{ padding: "6px 12px", borderRadius: "8px", border: "none", background: "#1A3D2B", color: "#fff", fontSize: "12px", fontWeight: 500, cursor: "pointer", fontFamily: "var(--font-sans)" }}>התקבל</button>
+                  <button onClick={() => setConfirmDelete(r)} title="מחיקת הבקשה" style={{ padding: "6px", borderRadius: "8px", border: "1px solid #EAE5DE", background: "#fff", color: "#AAA099", cursor: "pointer", display: "flex" }}><Trash2 size={13} /></button>
+                </div>
+              )}
+            </div>
+          ))}
+          {confirmReceive && (
+            <div style={{ padding: "12px", background: "rgba(26,61,43,0.06)", borderRadius: "10px", fontSize: "13px", color: "#1A3D2B" }}>
+              לסמן שההחזר "{confirmReceive.description}" התקבל? תירשם הכנסה של {fmt(confirmReceive.amount)} ממקור עירייה.
+              <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+                <button onClick={() => { markReceived.mutate(confirmReceive); setConfirmReceive(null); }} style={{ padding: "6px 14px", borderRadius: "8px", border: "none", background: "#1A3D2B", color: "#fff", fontSize: "12.5px", cursor: "pointer", fontFamily: "var(--font-sans)" }}>כן, התקבל</button>
+                <button onClick={() => setConfirmReceive(null)} style={{ padding: "6px 14px", borderRadius: "8px", border: "1px solid #EAE5DE", background: "#fff", color: "#888079", fontSize: "12.5px", cursor: "pointer", fontFamily: "var(--font-sans)" }}>ביטול</button>
+              </div>
+            </div>
+          )}
+          {confirmDelete && (
+            <div style={{ padding: "12px", background: "rgba(206,36,88,0.06)", borderRadius: "10px", fontSize: "13px", color: "#9B1C42" }}>
+              למחוק את הבקשה "{confirmDelete.description}" ({fmt(confirmDelete.amount)})? הפעולה אינה נוגעת בהכנסות שכבר נרשמו.
+              <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+                <button onClick={() => { deleteRefund.mutate(confirmDelete.id); setConfirmDelete(null); }} style={{ padding: "6px 14px", borderRadius: "8px", border: "none", background: "#9B1C42", color: "#fff", fontSize: "12.5px", cursor: "pointer", fontFamily: "var(--font-sans)" }}>כן, מחק</button>
+                <button onClick={() => setConfirmDelete(null)} style={{ padding: "6px 14px", borderRadius: "8px", border: "1px solid #EAE5DE", background: "#fff", color: "#888079", fontSize: "12.5px", cursor: "pointer", fontFamily: "var(--font-sans)" }}>ביטול</button>
+              </div>
+            </div>
+          )}
+          {canWrite && !showForm && (
+            <button onClick={() => setShowForm(true)} style={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: "6px", padding: "7px 14px", borderRadius: "9px", border: "1px dashed #CBC3B8", background: "none", color: "#888079", fontSize: "12.5px", cursor: "pointer", fontFamily: "var(--font-sans)" }}>
+              <Plus size={13} />צפי החזר חדש
+            </button>
+          )}
+          {canWrite && showForm && (
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "flex-end", padding: "12px", background: "#FBFAF7", borderRadius: "10px" }}>
+              <div style={{ flex: 2, minWidth: "160px" }}>
+                <div style={labelStyle}>על מה ההחזר?</div>
+                <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="למשל: הסעות לטיול של שכבה ו" style={inputStyle} />
+              </div>
+              <div style={{ flex: 1, minWidth: "110px" }}>
+                <div style={labelStyle}>סכום</div>
+                <input value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="0" style={inputStyle} />
+              </div>
+              <div style={{ flex: 1, minWidth: "130px" }}>
+                <div style={labelStyle}>הוגש בתאריך</div>
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle} />
+              </div>
+              <div style={{ display: "flex", gap: "6px" }}>
+                <button onClick={submit} disabled={addRefund.isPending} style={{ padding: "9px 16px", borderRadius: "9px", border: "none", background: "#1A3D2B", color: "#fff", fontSize: "13px", fontWeight: 500, cursor: "pointer", fontFamily: "var(--font-sans)" }}>שמור</button>
+                <button onClick={() => setShowForm(false)} style={{ padding: "9px 12px", borderRadius: "9px", border: "1px solid #EAE5DE", background: "#fff", color: "#888079", fontSize: "13px", cursor: "pointer", fontFamily: "var(--font-sans)" }}>ביטול</button>
+              </div>
+            </div>
+          )}
+          {received.length > 0 && (
+            <div style={{ fontSize: "12px", color: "#AAA099", paddingTop: "6px", borderTop: "1px dashed #EAE5DE" }}>
+              התקבלו: {received.map((r) => `${r.description} (${fmt(r.amount)})`).join(" · ")}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function IncomePage() {
   const isMobile = useIsMobile();
   const canWrite = useCanWrite();
@@ -1051,6 +1169,9 @@ export default function IncomePage() {
             )}
           </div>
         </div>
+
+        {/* 2.10.0: החזרים מהעירייה */}
+        <MunicipalRefundsCard canWrite={canWrite} />
 
         {/* Filter + Search row */}
         <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>

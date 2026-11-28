@@ -7,6 +7,7 @@ import { useSourceBreakdown, type BreakdownRow } from "@/hooks/use-source-breakd
 import { buildCategoryView, type CategorySpendRow } from "@/lib/category-breakdown";
 import { useOrganization, usePendingMembersCount } from "@/hooks/use-organization";
 import { useCountUp, useAnimatedPct } from "@/hooks/use-count-up";
+import { usePendingMunicipalTotal } from "@/hooks/use-municipal-refunds";
 import { supabase } from "@/integrations/supabase/client";
 import { useCreateSchoolYear } from "@/hooks/use-school-years";
 import { useAddGrade, useDeleteGrade, useGrades } from "@/hooks/use-grades";
@@ -2697,6 +2698,8 @@ export default function DashboardPage() {
 
   const totals = data?.totals ?? { planned: 0, used: 0, balance: 0, pct: 0, plannedIncome: 0, actualBalance: 0 };
   const incomeTotals = data?.incomeTotals ?? { fromIncome: 0, fromParentCollections: 0, grand: 0 };
+  // 2.10.0: צפי החזרים שממתין מהעירייה
+  const pendingMunicipal = usePendingMunicipalTotal();
   const yearName = data?.schoolYear?.name ?? "—";
 
   // Animations
@@ -2869,6 +2872,11 @@ export default function DashboardPage() {
           >
             צפי הכנסות שנתי: <span className="num" style={{ textDecoration: "underline", textDecorationColor: "rgba(122,170,142,0.35)", textUnderlineOffset: "3px" }}>{isLoading ? "—" : fmt(animPlanned)}</span>
           </div>
+          {!isLoading && pendingMunicipal > 0 && (
+            <div style={{ marginTop: "5px", fontSize: "12px", color: "rgba(122,170,142,0.6)" }}>
+              ממתין מהעירייה: <span className="num" style={{ color: "#E8C97E" }}>{fmt(pendingMunicipal)}</span>
+            </div>
+          )}
           {!isLoading && totals.plannedIncome > 0 && (
             incomeTotals.grand >= totals.plannedIncome ? (
               <div style={{ marginTop: "8px", display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(74,222,128,0.18)", border: "1px solid rgba(74,222,128,0.4)", borderRadius: "99px", padding: "4px 12px" }}>

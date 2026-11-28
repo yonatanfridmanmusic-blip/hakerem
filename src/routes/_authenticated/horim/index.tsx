@@ -1607,6 +1607,8 @@ export default function HorimPage() {
   const setCollectionPct = useSetCollectionPct();
   const basis = forecastPct ?? (basisMode === "year" ? yearPct : 100);
   const [guardMsg, setGuardMsg] = useState<string | null>(null);
+  // 2.10.0: פאנל סיכום לפי סעיף - כל השכבות יחד (מתקפל, סגור כברירת מחדל)
+  const [showSectionSummary, setShowSectionSummary] = useState(false);
   const [editingCollection, setEditingCollection] = useState<ParentCollection | null>(null);
   const [deletingCollectionId, setDeletingCollectionId] = useState<string | null>(null);
 
@@ -1672,6 +1674,14 @@ export default function HorimPage() {
   const grandPct = grandTarget > 0 ? Math.round((grandCollected / grandTarget) * 100) : 0;
 
   const hasTarget = grandTarget > 0;
+
+  // 2.10.0: המחיר המלא (100%) לצד היעד המותאם - כדי ש"נגבה הכל" לא יטעה
+  let grandTargetFull = 0;
+  grades.forEach((g) => sections.forEach((s) => {
+    const gsa = gsaMap.get(`${g.id}:${s.id}`);
+    if (gsa) grandTargetFull += gsa.amount_per_student * g.student_count;
+  }));
+  const pctOfFull = grandTargetFull > 0 ? Math.round((grandCollected / grandTargetFull) * 100) : 0;
 
   // 2.7.0: display-only spend distribution. A grade-assigned expense counts fully for that grade;
   // a grade-less ("all grades") expense splits across grades by student count (largest-remainder in
@@ -1745,6 +1755,25 @@ export default function HorimPage() {
   // "נשאר בקופה" is the hero's star: state colour (green positive · amber negative · grey zero),
   // tuned to read on the dark wine hero.
   const cashColor = grandCash < 0 ? "#F2A0B4" : "#8FE3C0";
+
+  // 2.10.0: סיכום לפי סעיף - כל השכבות יחד. תצוגה בלבד, אותם נתונים של השורות.
+  const SUMMARY_GRID = "1.7fr 1fr 1fr 1fr 1fr 0.6fr";
+  const sectionSummary = sections.map((s) => {
+    let target = 0, collected = 0, spentAg = 0;
+    grades.forEach((g) => {
+      const gsa = gsaMap.get(`${g.id}:${s.id}`);
+      if (gsa) target += gsa.amount_per_student * g.student_count * multiplier;
+      collected += collectionsMap.get(`${g.id}:${s.id}`) ?? 0;
+      spentAg += spendByGrade.get(g.id)?.bySectionAg.get(s.id) ?? 0;
+    });
+    const spent = spentAg / 100;
+    return { id: s.id, name: s.name, target, collected, spent, remaining: collected - spent,
+      pct: target > 0 ? Math.round((collected / target) * 100) : 0 };
+  });
+  const summaryActive = sectionSummary.filter((r) => r.target > 0 || r.collected > 0 || r.spent > 0);
+  const summaryIdleCount = sectionSummary.length - summaryActive.length;
+  const summaryOtherSpent = grades.reduce((sm, g) => sm + (spendByGrade.get(g.id)?.otherAg ?? 0), 0) / 100;
+  const summaryUnassigned = grades.reduce((sm, g) => sm + (collectionsMap.get(`${g.id}:null`) ?? 0), 0);
 
   // Auto-sync horim amounts → budget_categories once per mount
   // (ensures budget planning reflects current planned amounts even for pre-existing data)
@@ -2048,9 +2077,16 @@ export default function HorimPage() {
                 <span style={{ fontSize: "0.44em", fontWeight: 400, opacity: 0.55, marginInlineStart: "0.12em", letterSpacing: 0 }}>₪</span>
               </div>
               {hasTarget ? (
-                <div style={{ marginTop: "8px", fontSize: "13px", color: "#E8C97E" }}>
-                  מתוך צפי שנתי <b className="num" style={{ fontWeight: 500 }}>{fmt(showTarget)}</b> ({basis}%)
-                </div>
+                <>
+                  <div style={{ marginTop: "8px", fontSize: "13px", color: "#E8C97E" }}>
+                    מתוך צפי שנתי <b className="num" style={{ fontWeight: 500 }}>{fmt(showTarget)}</b> ({basis}%)
+                  </div>
+                  {basis < 100 && grandTargetFull > 0 && (
+                    <div className="num" style={{ marginTop: "3px", fontSize: "11.5px", color: "rgba(242,239,232,0.45)" }}>
+                      {pctOfFull}% מהמחיר המלא ({fmt(grandTargetFull)})
+                    </div>
+                  )}
+                </>
               ) : (
                 <div style={{ marginTop: "10px", fontSize: "12px", color: "rgba(242,239,232,0.5)" }}>
                   <span style={{ padding: "2px 8px", borderRadius: "6px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(242,239,232,0.2)" }}>לא הוגדר צפי — הגדר סכום/תלמיד בטבלה</span>
@@ -2073,6 +2109,68 @@ export default function HorimPage() {
             </div>
           </div>
         </div>
+        )}
+
+        {/* 2.10.0: לפי סעיף - כל השכבות יחד (פאנל מתקפל) */}
+        {!isLoading && grades.length > 0 && sections.length > 0 && (
+          <div className="hk-fade-in" style={{ background: "#fff", borderRadius: "20px", overflow: "hidden", boxShadow: "0 1px 2px rgba(31,36,33,0.04), 0 12px 32px -12px rgba(31,36,33,0.10)" }}>
+            <button onClick={() => setShowSectionSummary((v) => !v)} style={{
+              width: "100%", display: "flex", alignItems: "center", gap: "10px",
+              padding: "14px 20px", background: "none", border: "none", cursor: "pointer",
+              fontFamily: "inherit", textAlign: "right",
+            }}>
+              <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#997404", flexShrink: 0 }} />
+              <span style={{ fontSize: "14px", fontWeight: 500, color: "#1F2421" }}>לפי סעיף - כל השכבות יחד</span>
+              <span style={{ fontSize: "12px", color: "#98A09A" }}>{summaryActive.length} סעיפים פעילים</span>
+              <span style={{ marginRight: "auto", width: "28px", height: "28px", borderRadius: "50%", background: showSectionSummary ? "#0C231B" : "rgba(31,36,33,0.045)", color: showSectionSummary ? "#F2EFE8" : "#5C645F", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.25s" }}>
+                <ChevronDown size={14} style={{ transform: showSectionSummary ? "rotate(180deg)" : "none", transition: "transform 0.25s" }} />
+              </span>
+            </button>
+            {showSectionSummary && (
+              <div style={{ overflowX: "auto", borderTop: "1px solid rgba(31,36,33,0.08)" }}>
+                <div style={{ minWidth: "640px" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: SUMMARY_GRID, gap: "12px", padding: "10px 20px", fontSize: "12px", fontWeight: 600, color: "#98A09A", letterSpacing: "0.04em", background: "#FAFAF8" }}>
+                    <span style={{ textAlign: "right" }}>סעיף</span>
+                    <span style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: "4px" }}><span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#997404", flexShrink: 0 }} />יעד ({basis}%)</span>
+                    <span style={{ textAlign: "right" }}>נגבה</span>
+                    <span style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: "4px" }}><span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#CE2458", flexShrink: 0 }} />יצא</span>
+                    <span style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: "4px" }}><span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#0B7A5C", flexShrink: 0 }} />נשאר</span>
+                    <span style={{ textAlign: "left" }}>%</span>
+                  </div>
+                  {summaryActive.map((r) => (
+                    <div key={r.id} style={{ display: "grid", gridTemplateColumns: SUMMARY_GRID, gap: "12px", alignItems: "center", padding: "11px 20px", borderTop: "1px solid rgba(31,36,33,0.05)", fontSize: "12.5px" }}>
+                      <span style={{ fontWeight: 500, fontSize: "13px", color: "#1F2421", textAlign: "right" }}>{r.name}</span>
+                      <span className="num" style={{ color: "#997404", textAlign: "right" }}>{r.target > 0 ? fmt(r.target) : "—"}</span>
+                      <span className="num" style={{ color: "#1F2421", fontWeight: 500, textAlign: "right" }}>{r.collected > 0 ? fmt(r.collected) : "—"}</span>
+                      <span className="num" style={{ color: r.spent > 0 ? "#CE2458" : "#98A09A", textAlign: "right" }}>{r.spent > 0 ? fmt(r.spent) : "—"}</span>
+                      <span className="num" style={{ color: r.remaining < 0 ? "#CE2458" : r.remaining > 0 ? "#0B7A5C" : "#98A09A", fontWeight: 500, textAlign: "right" }}>{r.collected > 0 || r.spent > 0 ? fmt(r.remaining) : "—"}</span>
+                      <span className="num" style={{ color: r.pct >= 100 ? "#0B7A5C" : r.pct > 0 ? "#5C645F" : "#98A09A", fontWeight: r.pct > 0 ? 500 : 400, textAlign: "left", fontSize: "12px" }}>{r.target > 0 ? `${r.pct}%` : "—"}</span>
+                    </div>
+                  ))}
+                  {summaryOtherSpent > 0 && (
+                    <div style={{ display: "grid", gridTemplateColumns: SUMMARY_GRID, gap: "12px", alignItems: "center", padding: "11px 20px", borderTop: "1px solid rgba(31,36,33,0.05)", fontSize: "12.5px" }}>
+                      <span style={{ fontSize: "12.5px", color: "#98A09A", textAlign: "right" }}>אחר — הוצאות ללא סעיף</span>
+                      <span style={{ textAlign: "right", color: "#98A09A" }}>—</span>
+                      <span style={{ textAlign: "right", color: "#98A09A" }}>—</span>
+                      <span className="num" style={{ color: "#CE2458", textAlign: "right" }}>{fmt(summaryOtherSpent)}</span>
+                      <span style={{ textAlign: "right", color: "#98A09A" }}>—</span>
+                      <span style={{ textAlign: "left", color: "#98A09A" }}>—</span>
+                    </div>
+                  )}
+                  {summaryUnassigned > 0 && (
+                    <div style={{ padding: "9px 20px", borderTop: "1px solid rgba(31,36,33,0.05)", fontSize: "12px", color: "#98A09A" }}>
+                      גבייה שטרם שויכה לסעיף: <span className="num" style={{ color: "#5C645F", fontWeight: 500 }}>{fmt(summaryUnassigned)}</span> (נכללת בסך הכל של כל שכבה)
+                    </div>
+                  )}
+                  {summaryIdleCount > 0 && (
+                    <div style={{ padding: "9px 20px", borderTop: "1px solid rgba(31,36,33,0.05)", fontSize: "12px", color: "#98A09A" }}>
+                      עוד {summaryIdleCount} סעיפים ללא פעילות
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {/* Table */}

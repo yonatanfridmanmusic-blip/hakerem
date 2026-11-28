@@ -900,6 +900,66 @@ export type Database = {
           },
         ]
       }
+      municipal_refunds: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          income_id: string | null
+          notes: string | null
+          received_at: string | null
+          school_year_id: string
+          status: string
+          submitted_date: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          description: string
+          id?: string
+          income_id?: string | null
+          notes?: string | null
+          received_at?: string | null
+          school_year_id: string
+          status?: string
+          submitted_date?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          income_id?: string | null
+          notes?: string | null
+          received_at?: string | null
+          school_year_id?: string
+          status?: string
+          submitted_date?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "municipal_refunds_income_id_fkey"
+            columns: ["income_id"]
+            isOneToOne: false
+            referencedRelation: "income"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "municipal_refunds_school_year_id_fkey"
+            columns: ["school_year_id"]
+            isOneToOne: false
+            referencedRelation: "school_years"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       org_ai_settings: {
         Row: {
           claude_api_key: string | null
