@@ -2104,6 +2104,19 @@ export default function HorimPage() {
                   <span style={{ padding: "2px 8px", borderRadius: "6px", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(242,239,232,0.2)" }}>לא הוגדר צפי — הגדר סכום/תלמיד בטבלה</span>
                 </div>
               )}
+              {extraParentIncome > 0 && (
+                <div style={{ marginTop: "12px", display: "flex", alignItems: "flex-end", gap: "22px", flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                    <span style={{ fontSize: "11.5px", color: "rgba(242,239,232,0.5)", letterSpacing: "0.02em" }}>{extraLabel}</span>
+                    <span className="num" style={{ fontSize: "17px", fontWeight: 400, color: "#E8C97E" }}>{fmt(extraParentIncome)}</span>
+                  </div>
+                  <div style={{ width: "1px", alignSelf: "stretch", background: "linear-gradient(180deg, transparent, rgba(242,239,232,0.14), transparent)" }} />
+                  <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                    <span style={{ fontSize: "11.5px", color: "rgba(242,239,232,0.62)", letterSpacing: "0.02em" }}>סה״כ כללי - גבייה + יתרה</span>
+                    <span className="num" style={{ fontSize: "21px", fontWeight: 500, color: "#F7F4EC", letterSpacing: "-0.015em" }}>{fmt(grandCollected + extraParentIncome)}</span>
+                  </div>
+                </div>
+              )}
             </div>
             {/* divider · נשאר · יצא · divider · ring */}
             <div style={{ marginRight: "auto", display: "flex", alignItems: "center", gap: isMobile ? "20px" : "36px", flexWrap: "wrap" }}>
@@ -2111,12 +2124,6 @@ export default function HorimPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                 <span style={{ fontSize: "12px", color: "rgba(242,239,232,0.5)", letterSpacing: "0.02em" }}>נשאר בקופה</span>
                 <div className="num" style={{ fontSize: isMobile ? "28px" : "34px", fontWeight: "400", color: cashColor, lineHeight: 1.05, letterSpacing: "-0.02em" }}>{fmt(showCash)}</div>
-                {extraParentIncome > 0 && (
-                  <div className="num" style={{ fontSize: "11.5px", color: "rgba(242,239,232,0.5)", marginTop: "3px" }}>
-                    + {extraLabel} {fmt(extraParentIncome)}
-                    <span style={{ marginInlineStart: "6px", color: "rgba(242,239,232,0.7)" }}>סה״כ בקופה <b style={{ fontWeight: 500, color: "#8FE3C0" }}>{fmt(grandCash + extraParentIncome)}</b></span>
-                  </div>
-                )}
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                 <span style={{ fontSize: "12px", color: "rgba(242,239,232,0.5)", letterSpacing: "0.02em" }}>יצא</span>
